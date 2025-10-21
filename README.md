@@ -8,14 +8,21 @@ This tool compares two wealth-building strategies:
 
 **Buying Strategy:**
 - Invest all capital into property (down payment + amortization payments)
+- Optional: Use surplus income (after living costs and housing) for accelerated mortgage payback
 - Wealth = Property equity (Property Value - Outstanding Mortgages)
 - Benefit from property appreciation and leverage
 
 **Renting Strategy:**
 - Invest down payment amount in financial assets (ETFs, stocks, bonds)
-- Each year, invest the cost savings (difference between ownership costs and rent)
+- Invest surplus income (after living costs and rent) at same ratio as buyer
 - Wealth = Investment portfolio at specified return rate
 - Benefit from compound investment returns and flexibility
+
+**Fair Comparison:**
+- Both scenarios use the **same household income** (from affordability calculation)
+- Both scenarios have the **same cost of living**
+- Both scenarios invest surplus at the **same ratio** (default 33%)
+- Pure comparison: property equity vs financial investments
 
 The comparison shows which strategy builds more wealth over 30 years.
 
@@ -28,16 +35,40 @@ The comparison shows which strategy builds more wealth over 30 years.
   - Mandatory 15-year amortization of second mortgage
   - 1% annual maintenance costs
 
+- **Affordability Calculation**
+  - Required household income based on Swiss banking rules
+  - 33% affordability ratio (housing costs ≤ 33% of income)
+  - Imputed interest rate stress testing (typically 5%)
+  - Helps you understand if you can qualify for the mortgage
+
+- **Surplus Income Analysis**
+  - Calculates surplus after household income, living costs, and housing/rent
+  - Models extra mortgage payments from surplus (accelerated payback)
+  - Models investment contributions for renters
+  - Uses same investment discipline for both scenarios (fair comparison)
+
+- **Dual Buying Scenarios**
+  - Scenario 1: Buying without extra payments (baseline)
+  - Scenario 2: Buying with accelerated mortgage payback from surplus
+  - See the wealth impact of disciplined extra payments
+
 - **Comprehensive Analysis**
   - Year-by-year cost tracking
   - Net wealth calculations for both scenarios
   - Investment portfolio growth modeling
   - Property value appreciation
-  - Multiple scenario comparisons
+  - Consistent income and lifestyle assumptions
+
+- **Return on Investment (ROI) Analysis**
+  - Calculate net wealth per CHF spent (efficiency metric)
+  - Compare ROI across all three scenarios
+  - Identify which strategy delivers the best return on every franc invested
+  - Shows both absolute wealth and capital efficiency
 
 - **Visual Output**
   - Cumulative costs comparison
   - Net wealth over time
+  - Return on Investment (ROI) bar chart
   - Wealth advantage analysis
   - Asset and liability breakdown
 
@@ -76,7 +107,11 @@ The script accepts the following parameters via the `MortgageInputs` dataclass:
 | `investment_return_rate` | Expected return on investments for renter (e.g., ETFs) (%) | 4.0 |
 | `housing_appreciation_rate` | Annual property appreciation rate (%) | 2.0 |
 | `annual_rent_increase_rate` | Annual rent increase rate (%) | 2.0 |
-| `maintenance_cost_percent` | Annual maintenance as % of property value | 1.0 |
+| `monthly_cost_of_living` | Monthly living expenses for household (CHF, 0 to disable) | 8000 |
+| `maintenance_cost_percent` | Annual maintenance as % of property value (default 1%) | 1.0 |
+| `affordability_ratio` | Max housing costs as % of gross income (default 33%) | 0.33 |
+| `imputed_interest_rate` | Interest rate for affordability stress test (default 5%) | 5.0 |
+| `extra_payment_ratio` | Ratio of surplus used for investments/extra payments (default 33%) | 0.33 |
 | `years` | Analysis period | 30 |
 
 ## Usage Examples
@@ -103,6 +138,7 @@ custom_scenario = MortgageInputs(
     investment_return_rate=5.0,  # Return for renter's investments
     housing_appreciation_rate=2.5,  # Property value increases
     annual_rent_increase_rate=2.0,  # Rent increases
+    monthly_cost_of_living=6000,  # CHF 6,000 monthly living costs
 )
 
 analysis = SwissMortgageAnalysis(custom_scenario)
@@ -111,30 +147,54 @@ analysis.plot_comparison("custom_scenario.png")
 
 ### Multiple Scenarios
 
-The script includes three scenarios you can uncomment in `main()`:
+The default scenario demonstrates the full surplus income analysis:
 
-1. **Scenario 1: Conservative Returns**
-   - CHF 1.76M property, 35% down payment
-   - 2.0% / 2.5% mortgage rates
-   - 4% investment returns (renter)
-   - 4.57% housing appreciation
-   - 2% rent increases
+**Scenario 1: Conservative Returns with Surplus Income Analysis**
+- CHF 1.76M property, 35% down payment
+- 1.5% / 2.0% mortgage rates  
+- 5% investment returns (renter)
+- 4.0% housing appreciation
+- 1.6% rent increases
+- CHF 8,000 monthly cost of living (family of 4)
+- Shows both buying scenarios (with/without extra payments) and renting with investments
 
-2. **Scenario 2: Optimistic Market Conditions**
-   - CHF 1M property, 30% down payment
-   - 1.5% / 2.0% mortgage rates
-   - 6% investment returns (renter)
-   - 3% housing appreciation
-   - 2.5% rent increases
-
-3. **Scenario 3: Higher Interest Rate Environment**
-   - CHF 1.76M property, 35% down payment
-   - 2.0% / 2.5% mortgage rates
-   - 5% investment returns (renter)
-   - 1.5% housing appreciation (slower market)
-   - 3% rent increases (market tightening)
+**Key Features:**
+- Calculates required household income: ~CHF 227K/year
+- Buyer surplus: ~CHF 56K/year → CHF 18K extra mortgage payments
+- Renter surplus: ~CHF 89K/year → CHF 29K annual investments
+- Demonstrates impact of disciplined surplus management on wealth
 
 ## Understanding Swiss Mortgages
+
+### Affordability Requirements
+
+Swiss banks have strict affordability rules to ensure borrowers can handle mortgage payments:
+
+**The 33% Rule:**
+- Annual housing costs should not exceed **33-35% of gross household income**
+- This is the maximum affordability ratio banks will accept
+
+**Imputed Interest Rate (Stress Test):**
+- Banks don't use your actual mortgage rate for affordability calculations
+- They use a higher **imputed rate** (typically **5%**) to stress-test affordability
+- This ensures you can still afford payments if rates rise
+
+**Housing Costs for Affordability:**
+```
+Annual Housing Costs = Imputed Interest + Maintenance + Amortization
+Required Income = Annual Housing Costs / Affordability Ratio
+```
+
+**Example:**
+- Property: CHF 1,000,000
+- Down payment: 20% (CHF 200,000)
+- Mortgage: CHF 800,000
+- Imputed interest (5%): CHF 40,000
+- Maintenance (1%): CHF 10,000  
+- Amortization: CHF 8,889
+- **Total costs: CHF 58,889**
+- **Required income: CHF 178,452** (58,889 / 0.33)
+- **Monthly: CHF 14,871**
 
 ### Mortgage Structure
 
@@ -170,9 +230,71 @@ The second mortgage must be paid down over 15 years:
 
 ## Detailed Calculation Methodology
 
+### Affordability Calculation
+
+Before analyzing the buying scenario, the tool calculates if you can afford the mortgage based on Swiss banking requirements.
+
+**Formula:**
+```
+Annual Housing Costs = Imputed Interest + Maintenance + Amortization
+Required Income = Annual Housing Costs / Affordability Ratio (typically 0.33)
+```
+
+**Key Points:**
+1. **Imputed Interest**: Banks use a stress-test rate (typically 5%), NOT your actual mortgage rate
+   - This ensures you can afford payments even if rates rise
+   - Applied to total mortgage (first + second)
+   
+2. **Maintenance**: Typically 1% of property value annually
+   - Swiss banks always include this in affordability calculations
+   
+3. **Amortization**: Annual repayment of second mortgage (over 15 years)
+   - First mortgage doesn't require amortization
+   - Only second mortgage (if any) is included
+
+4. **Affordability Ratio**: Typically 33% (some banks allow up to 35%)
+   - Your housing costs cannot exceed this % of gross income
+   - Very strict rule in Switzerland
+
+**Example Calculation:**
+- Property: CHF 1,000,000, down payment: 20%
+- Total mortgage: CHF 800,000 (1st: CHF 666,667, 2nd: CHF 133,333)
+- Imputed interest (5%): CHF 800,000 × 0.05 = CHF 40,000
+- Maintenance (1%): CHF 1,000,000 × 0.01 = CHF 10,000
+- Amortization: CHF 133,333 / 15 = CHF 8,889
+- **Total: CHF 58,889**
+- **Required income: CHF 58,889 / 0.33 = CHF 178,452 annually** (CHF 14,871 monthly)
+
+### Surplus Income Calculation (Both Scenarios)
+
+When `monthly_cost_of_living` is set, both scenarios calculate surplus income consistently:
+
+```
+Required Income = Annual Housing Costs / Affordability Ratio (from affordability analysis)
+Annual Cost of Living = Monthly Cost of Living × 12
+Annual Surplus = Required Income - Cost of Living - Housing Costs (or Rent)
+Annual Investment/Extra Payment = Surplus × Extra Payment Ratio (default 33%)
+```
+
+**For Buyer:**
+- Housing Costs = Interest + Maintenance + Mandatory Amortization
+- Surplus used for voluntary extra mortgage payments
+- Pays down second mortgage first, then first mortgage
+
+**For Renter:**
+- Housing Costs = Rent
+- Surplus used for investment contributions
+- Compounds at investment_return_rate
+
+This ensures **fair comparison** - both use same income, living costs, and investment discipline.
+
 ### Buying Scenario Calculations
 
-The buying scenario models homeownership where **all capital goes into the property** (no separate investments):
+The buying scenario models homeownership where **all capital goes into the property** (no separate investments).
+
+The tool calculates **TWO buying scenarios**:
+1. **Without extra payments** (baseline)
+2. **With extra payments** (if monthly_cost_of_living > 0)
 
 #### 1. Initial Setup (Year 0)
 - **Down Payment**: Paid upfront, calculated as `property_value × (down_payment_percent / 100)`
@@ -213,6 +335,13 @@ Maintenance(year) = Current Property Value × maintenance_cost_percent
 Annual Cost = First Mortgage Interest + Second Mortgage Interest + Maintenance + Amortization Payment
 ```
 
+**Extra Voluntary Payments** (optional, if monthly_cost_of_living > 0)
+```
+If Surplus > 0:
+    Extra Payment = Surplus × Extra Payment Ratio
+    Apply to: Second Mortgage first, then First Mortgage
+```
+
 **Net Wealth** (property equity - what you actually own)
 ```
 Net Wealth = Property Value - Outstanding First Mortgage - Outstanding Second Mortgage
@@ -220,9 +349,13 @@ Net Wealth = Property Value - Outstanding First Mortgage - Outstanding Second Mo
 
 **Important**: Buyer has NO separate investment portfolio. All wealth is in property equity.
 
+**Two Scenarios Calculated:**
+- **Scenario 1 (baseline)**: Only mandatory amortization, no extra payments
+- **Scenario 2 (with extra)**: Includes voluntary extra payments from surplus income
+
 ### Renting Scenario Calculations
 
-The renting scenario models a renter who **invests the down payment and cost savings** in financial assets:
+The renting scenario models a renter who **invests the down payment and surplus income** in financial assets:
 
 #### 1. Initial Setup (Year 0)
 - **Initial Investment**: The full down payment amount is invested (opportunity cost)
@@ -238,20 +371,22 @@ Annual Rent(year) = Annual Rent(year-1) × (1 + annual_rent_increase_rate / 100)
 ```
 Note: Rent increases can be different from property appreciation (regulated markets, rent control, etc.)
 
-**Cost Difference** (how much renter saves or pays extra)
+**Surplus Income for Investment** (if monthly_cost_of_living > 0)
 ```
-Cost Difference(year) = Buyer Annual Cost(year) - Annual Rent(year)
+Required Income = (calculated from affordability analysis)
+Annual Cost of Living = Monthly Cost of Living × 12
+Annual Surplus = Required Income - Cost of Living - Annual Rent
+Annual Investment = Surplus × Extra Payment Ratio (typically 33%)
 ```
-- If positive: Renter pays less, invests the savings
-- If negative: Renter pays more (this reduces investment capacity)
 
-**Investment Portfolio** (compounds annually with cost difference added)
+**Investment Portfolio** (compounds annually with surplus invested)
 ```
-Portfolio(year) = Portfolio(year-1) × (1 + investment_return_rate / 100) + Cost Difference(year)
+Portfolio(year) = Portfolio(year-1) × (1 + investment_return_rate / 100) + Annual Investment
 ```
 where:
   - Portfolio(year=0) = Down Payment Amount (initial capital)
-  - Cost Difference added each year (can be positive or negative)
+  - Annual Investment from surplus added each year
+  - Uses same income and investment ratio as buyer
 
 **Net Wealth** (renter's wealth is only their investments)
 ```
@@ -259,7 +394,11 @@ Net Wealth = Investment Portfolio
 ```
 No property asset, but also no mortgage debt.
 
-**Key Insight**: Renter benefits when investment returns exceed property appreciation, or when rent is significantly lower than ownership costs.
+**Key Insights**: 
+- Renter uses **same household income** as buyer (fair comparison)
+- Renter typically has **more surplus** (rent < ownership costs)
+- Benefits from **compound investment returns** without debt
+- Maintains **liquidity and flexibility**
 
 **Why Separate Rent Increase Rate?**
 - Rent increases don't always track property values
@@ -286,7 +425,7 @@ Cumulative Cost = Σ(Annual Rent)
 ```
 - Rent: Pure cost (no asset built)
 
-**Note**: For renter, the cost difference (savings vs buyer) automatically flows into investments, not counted as additional "cost".
+**Note**: Investment contributions (from down payment and surplus) are not counted as "costs" because they become assets in the portfolio.
 
 ### Worked Example: Year 1 Calculation
 
@@ -364,20 +503,21 @@ The buyer has slightly higher net wealth due to property appreciation (2%) on a 
 
 ## Output and Plot Explanations
 
-The script generates **four comprehensive plots** saved as a high-resolution PNG file (300 DPI):
+The script generates **five comprehensive plots** saved as a high-resolution PNG file (300 DPI):
 
 ### Plot 1: Cumulative Costs Over Time (Top Left)
 
 **What it shows**: Total money spent (cash outflow) over 30 years
 
 **Calculation**:
-- **Buying line (blue)**: Down payment + sum of all mortgage interest, maintenance, and amortization payments
-- **Renting line (pink)**: Sum of all rent payments
+- **Buying (no extra)** (blue, solid): Down payment + mortgage interest + maintenance + mandatory amortization
+- **Buying (with extra)** (dark blue, dashed): Same as above + voluntary extra payments
+- **Renting** (pink): Sum of all rent payments
 
 **How to interpret**:
-- If buying line is LOWER: you've paid less money out-of-pocket by buying
-- If renting line is LOWER: you've paid less money by renting
-- The gap shows how much more/less you've spent
+- Lower line = less money spent out-of-pocket
+- Extra payments increase total costs but build equity faster
+- Renting typically shows lowest costs (no down payment, no maintenance)
 - Does NOT account for wealth accumulation (that's Plot 2)
 
 **Important note**: Lower cumulative costs don't mean better financial outcome! You must consider net wealth (assets minus liabilities).
@@ -387,20 +527,74 @@ The script generates **four comprehensive plots** saved as a high-resolution PNG
 **What it shows**: Your actual wealth position (what you own minus what you owe)
 
 **Calculation**:
-- **Buying line (blue)**: Property Value - First Mortgage - Second Mortgage (property equity)
-- **Renting line (pink)**: Investment Portfolio only
+- **Buying (no extra)** (blue, solid): Property Value - Mortgages (property equity)
+- **Buying (with extra)** (dark blue, dashed): Property Value - Reduced Mortgages (higher equity)
+- **Renting** (pink): Investment Portfolio only
 
 **How to interpret**:
 - Higher line = better wealth position
 - **This is the most important plot for financial comparison**
 - Shows your net worth in each scenario
-- Buyer: Wealth comes from property appreciation and paying down mortgage
-- Renter: Wealth comes from investment portfolio growth
+- Buyer: Wealth from property appreciation and debt paydown
+- Buyer with extra: Faster debt paydown = higher equity
+- Renter: Wealth from investment portfolio growth with surplus income
 - The final value (year 30) shows which scenario leaves you financially better off
 
-**Key insight**: This is what you'd have if you liquidated everything and paid off all debts. Pure apples-to-apples comparison.
+**Key insight**: This is what you'd have if you liquidated everything and paid off all debts. Pure apples-to-apples comparison with same income and lifestyle.
 
-### Plot 3: Wealth Advantage - Buying vs Renting (Bottom Left)
+### Plot 3: Return on Investment (ROI) Comparison (Top Right)
+
+**What it shows**: Efficiency of each strategy - how much net wealth you get per CHF spent
+
+**Calculation**:
+```
+ROI = Final Net Wealth (Year 30) / Total Cumulative Costs (Year 30)
+```
+
+**Bars shown**:
+- **Buy (no extra)** (blue): Net wealth per franc spent without extra payments
+- **Buy (with extra)** (dark blue): Net wealth per franc spent with accelerated mortgage payback
+- **Rent** (pink): Net wealth per franc spent on rent and investments
+
+**How to interpret**:
+- **Higher bar = more efficient strategy** - you get more wealth per franc invested
+- ROI > 1.0: You got more wealth than you spent (good)
+- ROI < 1.0: You lost money (below break-even line)
+- Red dashed line at 1.0 = break-even point
+
+**Key insights**:
+- **Renting often has higher ROI** because:
+  - Lower total costs (no down payment, no maintenance)
+  - Investment returns compound on surplus income
+  - More capital-efficient strategy
+- **Buying may have lower ROI but higher absolute wealth** because:
+  - Larger initial capital investment (down payment)
+  - Higher total costs (interest, maintenance)
+  - Leverage amplifies returns on property appreciation
+- **Extra payments reduce ROI but increase equity**:
+  - More money spent (higher denominator)
+  - Accelerated debt paydown (more equity)
+  - Trade capital efficiency for financial security
+
+**Example interpretation**:
+- Buy (no extra): CHF 1.57 → Every CHF 1.00 spent returns CHF 1.57 in wealth (57% return)
+- Buy (with extra): CHF 1.49 → Every CHF 1.00 spent returns CHF 1.49 in wealth (49% return)
+- Rent: CHF 2.45 → Every CHF 1.00 spent returns CHF 2.45 in wealth (145% return)
+
+**Important distinction**:
+- **ROI measures efficiency** (return per franc spent)
+- **Net Wealth measures absolute outcome** (total wealth accumulated)
+- Best ROI ≠ Most wealth! Check both metrics:
+  - High ROI with low costs = efficient but modest wealth
+  - Low ROI with high costs = less efficient but potentially high wealth
+
+**Use cases**:
+- Compare capital efficiency across strategies
+- Understand which strategy gives "best bang for your buck"
+- See the trade-off between efficiency and absolute wealth
+- Evaluate if extra payments are worth the reduced ROI
+
+### Plot 4: Wealth Advantage - Buying vs Renting (Middle Row)
 
 **What it shows**: Year-by-year wealth difference between scenarios
 
@@ -410,55 +604,59 @@ Wealth Advantage(year) = Net Wealth(buying, year) - Net Wealth(renting, year)
 ```
 
 **How to interpret**:
-- **Green bars** (positive): Buying is ahead by this amount in that year
-- **Red bars** (negative): Renting is ahead by this amount in that year
-- Height of bar = magnitude of advantage
-- Zero line = break-even point
+
+**If monthly_cost_of_living = 0** (simple comparison):
+- Single set of bars showing buying vs renting
+- Green bars (positive): Buying is ahead
+- Red bars (negative): Renting is ahead
+
+**If monthly_cost_of_living > 0** (surplus income analysis):
+- Two sets of side-by-side bars
+  - Left bars: Buying (no extra payments) vs Renting
+  - Right bars: Buying (with extra payments) vs Renting
+- Shows impact of disciplined extra payments
+- Compare how wealth advantage changes with accelerated payback
 
 **Use cases**:
 - Quickly see which scenario wins in each year
 - Identify break-even year (when bars switch from red to green, or vice versa)
 - Understand how the advantage changes over time
-- See if buying becomes more advantageous in later years (common pattern)
+- See the impact of extra mortgage payments on wealth outcomes
 
-### Plot 4: Asset and Liability Breakdown - Buyer vs Renter (Bottom Right)
+### Plot 5: Mortgage Paydown Over Time (Bottom Row)
 
-**What it shows**: Detailed financial components comparing buyer's property equity vs renter's investments
+**What it shows**: Outstanding mortgage debt over 30 years, showing the impact of extra payments
 
 **Lines shown**:
-1. **Buyer: Property Value** (green, solid): How much the property is worth
-   - Grows with housing appreciation rate
-   - This is the buyer's main asset
 
-2. **Buyer: First Mortgage (debt)** (red, dashed): Outstanding balance on first mortgage
+**If monthly_cost_of_living = 0** (no extra payments):
+1. **First Mortgage (no extra)** (red, solid): Outstanding first mortgage balance
    - FLAT LINE in Swiss system (no mandatory amortization)
-   - Remains constant unless voluntarily paid down
-   - This is debt that must be subtracted from property value
-
-3. **Buyer: Second Mortgage (debt)** (orange, dashed): Outstanding balance on second mortgage
+   - Remains constant at initial level
+2. **Second Mortgage** (orange, solid): Outstanding second mortgage balance
    - Decreases linearly over 15 years (mandatory amortization)
    - Reaches zero at year 15
-   - This is debt that reduces over time
 
-4. **Renter: Investment Portfolio** (blue, solid): Renter's investment account
-   - Grows through compound returns at investment_return_rate
-   - Includes initial down payment + cost savings over time
-   - This is the renter's total wealth
+**If monthly_cost_of_living > 0** (with extra payments analysis):
+1. **First Mortgage (no extra)** (red, solid): Baseline - stays flat
+2. **First Mortgage (with extra)** (dark red, dashed): With voluntary payments
+   - Decreases over time as surplus income pays down debt
+   - Shows dramatic debt reduction from disciplined extra payments
+3. **Second Mortgage** (orange, solid): Same for both scenarios
+   - Paid off in 15 years (mandatory)
 
 **How to interpret**:
-- **Buyer's Net Equity** = Property Value - First Mortgage - Second Mortgage
-  - Gap between green line and red/orange lines = actual equity owned
-- **Renter's Net Wealth** = Investment Portfolio (blue line)
-  - No debt to subtract, so blue line = total wealth
-- After year 15: buyer only has first mortgage remaining (second is paid off)
-- Compare the gap (buyer's equity) vs blue line (renter's portfolio) to see wealth comparison
+- **Flat first mortgage line** = Swiss characteristic (no mandatory paydown)
+- **Declining first mortgage (dashed)** = Impact of extra payments from surplus
+- **Gap between lines** = How much faster you can pay off debt with discipline
+- **Year debt reaches zero** = When you're mortgage-free
 
 **Key insights**:
-- Buyer: Property value grows steadily, but large constant debt (first mortgage) reduces equity
-- Buyer: Second mortgage disappears after 15 years, increasing equity
-- Renter: Smooth portfolio growth through compound returns without debt drag
-- The crossover points show when one strategy overtakes the other
-- Final values at year 30 determine which strategy built more wealth
+- Extra payments dramatically reduce debt over time
+- Most impact after year 15 (when second mortgage is paid off)
+- Debt-free earlier = more net equity sooner
+- Shows power of using surplus for accelerated payback
+- Compare final debt levels: baseline vs accelerated payback
 
 ### Quick Reference: What to Look At
 
@@ -469,18 +667,24 @@ When analyzing your results, focus on these key points:
    - Look at the final values (year 30)
    - Higher line = winner
 
-2. **Look at Plot 3 (Wealth Advantage) for timing**
+2. **Check Plot 3 (ROI) for efficiency**
+   - Shows which strategy gives best return per franc spent
+   - Higher bar = more capital-efficient
+   - Compare efficiency vs absolute wealth
+   - Understand the trade-offs
+
+3. **Look at Plot 4 (Wealth Advantage) for timing**
    - Green bars = buying is winning
    - Red bars = renting is winning
    - Find the crossover point (break-even year)
 
-3. **Review Plot 1 (Cumulative Costs) for cash flow**
+4. **Review Plot 1 (Cumulative Costs) for cash flow**
    - Shows how much money you'll spend
    - Important for budgeting, but don't use alone for decisions
    - Lower costs don't always mean better wealth outcome
 
-4. **Study Plot 4 (Breakdown) to understand the mechanics**
-   - Buyer: See how property equity builds (gap between property value and mortgages)
+5. **Study Plot 5 (Mortgage Paydown) to understand debt reduction**
+   - See how mortgage debt decreases over time
    - Buyer: Watch second mortgage decrease to zero by year 15
    - Renter: See investment portfolio growth
    - Compare buyer's equity vs renter's portfolio visually
@@ -511,8 +715,15 @@ The script prints comprehensive summary statistics including:
    - Net wealth: Your final net worth
    - Investment portfolio: All your wealth (no property)
 
-5. **Final Verdict**
-   - Which scenario leaves you wealthier
+5. **Return on Investment (ROI) Analysis**
+   - Net wealth per CHF spent for each strategy
+   - Capital efficiency comparison
+   - Shows which strategy delivers best "bang for your buck"
+   - Identifies the efficiency winner
+
+6. **Final Verdict**
+   - Which scenario leaves you wealthier (absolute wealth)
+   - Which scenario has best ROI (efficiency)
    - By how much (in CHF)
    - Break-even year (if applicable): when the scenarios cross over
 
@@ -557,6 +768,44 @@ Renting typically works better when:
    - Buyer benefits from leveraged gains (small down payment, full property appreciation)
    - Renter benefits from no debt and full liquidity
 
+### Understanding Return on Investment (ROI)
+
+The **ROI metric** (Net Wealth / Total Costs) reveals capital efficiency - how much wealth you build per franc spent:
+
+**High ROI (>2.0)**:
+- Very capital-efficient strategy
+- Getting significant wealth relative to money spent
+- Often means lower upfront costs and good returns
+- Example: Renting with high investment returns
+
+**Medium ROI (1.3-2.0)**:
+- Solid returns on capital deployed
+- Typical for real estate with moderate appreciation
+- Balance of leverage and costs
+- Example: Buying with reasonable appreciation
+
+**Low ROI (1.0-1.3)**:
+- Less efficient but still profitable
+- High costs relative to wealth gained
+- May still accumulate significant absolute wealth
+- Example: Buying with high interest rates
+
+**Key Insight**: Don't confuse ROI with absolute wealth!
+- Scenario A: CHF 100k spent → CHF 300k wealth = ROI 3.0 (efficient, but modest wealth)
+- Scenario B: CHF 2M spent → CHF 4M wealth = ROI 2.0 (less efficient, but much more wealth)
+
+**When ROI matters most**:
+- Limited capital available
+- Want to maximize efficiency
+- Comparing alternative uses of money
+- Evaluating opportunity cost
+
+**When absolute wealth matters more**:
+- Have capital to deploy
+- Long-term wealth building is primary goal
+- Can afford the strategy regardless of efficiency
+- Want maximum final net worth
+
 ### Break-Even Analysis
 
 The **break-even year** is when buying and renting scenarios have equal net wealth. This tells you:
@@ -589,23 +838,81 @@ Investment Return Rate (Renter): 4.00%
 Housing Appreciation Rate: 2.00%
 Annual Rent Increase Rate: 2.00%
 
+-----------------------------AFFORDABILITY ANALYSIS-----------------------------
+Imputed Interest Rate (Stress Test): 5.00%
+Affordability Ratio: 33% of gross income
+
+Annual Housing Costs (for affordability):
+  Imputed Interest (5.00%): CHF 40,000
+  Maintenance (1%): CHF 10,000
+  Amortization: CHF 8,889
+  Total: CHF 58,889
+
+>>> REQUIRED MINIMUM GROSS HOUSEHOLD INCOME: CHF 178,452 <<<
+    (Monthly: CHF 14,871)
+
+-----------------------------EXTRA PAYMENT ANALYSIS-----------------------------
+Monthly Cost of Living: CHF 8,000
+Annual Cost of Living: CHF 96,000
+Surplus (Income - Living - Housing): CHF 23,563
+Extra Payment Ratio: 33%
+Annual Extra Mortgage Payment: CHF 7,776
+Total Extra Payments Over 30 Years: CHF 377,304
+
 ---------------------------------AFTER 30 YEARS---------------------------------
 
-Buying Scenario:
+Buying Scenario (No Extra Payments):
   Total Costs Paid: CHF 1,173,794
   Net Wealth (Property Equity): CHF 1,144,695
   Property Value: CHF 1,811,362
   Remaining 1st Mortgage: CHF 666,667
   Remaining 2nd Mortgage: CHF 0
 
+Buying Scenario (With Extra Payments):
+  Total Costs Paid: CHF 1,551,098
+  Net Wealth (Property Equity): CHF 1,521,999
+  Property Value: CHF 1,811,362
+  Remaining 1st Mortgage: CHF 289,363
+  Remaining 2nd Mortgage: CHF 0
+  Extra Payments Made: CHF 377,304
+  Wealth Improvement vs No Extra: CHF 377,304
+
 Renting Scenario:
   Total Costs Paid: CHF 973,634
-  Net Wealth: CHF 798,862
-  Investment Portfolio: CHF 798,862
+  Net Wealth: CHF 2,856,421
+  Investment Portfolio: CHF 2,856,421
+  Annual Investment from Surplus: CHF 17,230
+  Total Investments Over 30 Years: CHF 716,900
+    (Initial: CHF 200,000 + Annual: CHF 516,900)
+
+-------------------------RETURN ON INVESTMENT ANALYSIS--------------------------
+Net Wealth per CHF Spent (Efficiency Metric):
+
+Buying (No Extra Payments):
+  Net Wealth: CHF 1,144,695
+  Total Costs: CHF 1,173,794
+  >>> ROI: CHF 0.98 per CHF spent <<<
+
+Buying (With Extra Payments):
+  Net Wealth: CHF 1,521,999
+  Total Costs: CHF 1,551,098
+  >>> ROI: CHF 0.98 per CHF spent <<<
+
+Renting:
+  Net Wealth: CHF 2,856,421
+  Total Costs: CHF 973,634
+  >>> ROI: CHF 2.93 per CHF spent <<<
+
+-------------------------------EFFICIENCY WINNER--------------------------------
+Best Return on Investment: Renting
+  Returns CHF 2.93 of wealth for every CHF 1.00 spent
+  193.4% return on total investment
 
 ----------------------------------FINAL VERDICT---------------------------------
-Buying is better by: CHF 345,833
-Buying is advantageous from year 1
+ABSOLUTE WEALTH: Renting is better than buying (no extra) by: CHF 1,711,726
+ABSOLUTE WEALTH: Renting is better than buying (with extra) by: CHF 1,334,422
+
+Renting remains advantageous throughout the 30-year period
 ================================================================================
 ```
 
