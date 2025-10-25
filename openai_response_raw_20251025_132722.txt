@@ -1,0 +1,133 @@
+# 30‑Year Rent vs. Buy Analysis – Swiss Property (CHF 1.76m)
+
+## Executive summary
+- Financial winner at 30 years: Renting
+  - Final net wealth: CHF 4,474,768 (vs. CHF 4,077,458 with buying + extra payments, and CHF 3,127,982 with buying no extra)
+  - ROI (wealth per CHF spent): 2.45 (vs. 1.49 and 1.57)
+- Drivers of the outcome:
+  - Portfolio return assumption (5.0%) outpaces property appreciation (3.0%) and cheap mortgage financing (1.5%), favoring renting and investing the difference.
+  - Extra amortization meaningfully boosts a homeowner’s absolute wealth (+CHF 949,476 vs. no extra), but lowers ROI (more capital tied up for a smaller efficiency).
+- Timing dynamics:
+  - Buying with extra payments dominates renting in the first two decades (ahead through ~year 21), but renting overtakes between years 21 and 26 and stays ahead to year 30.
+  - Buying with no extra payments never catches up to renting at any checkpoint.
+
+## Methodology (brief)
+- Horizon: 30 years
+- Home: CHF 1,760,000; down payment CHF 616,000 (35%); first mortgage CHF 1,144,000 (65% LTV), no second mortgage
+- Rates:
+  - Mortgage: 1.5% on first mortgage (first mortgage typically not amortized in CH)
+  - Investment portfolio: 5.0% p.a.
+  - Home appreciation: 3.0% p.a. (CHF 1.76m → CHF 4,271,982 after 30 years, consistent with 3% CAGR)
+  - Rent inflation: 1.6% p.a. (initial annual rent CHF 48,000)
+- Scenarios:
+  - Buying (no extra): interest-only first mortgage, no voluntary amortization
+  - Buying (with extra): CHF 742,965 of extra principal repayments over time
+  - Renting: invest available capital at 5% after paying rent
+- Outcome metrics:
+  - Total costs: cumulative cash outflows
+  - Final net wealth: property equity or portfolio value after 30 years
+  - ROI: final net wealth divided by total costs (CHF returned per CHF spent)
+
+## Detailed scenario analysis
+
+### Buying (no extra payments)
+- Total costs: CHF 1,993,247
+- Final net wealth: CHF 3,127,982
+- Home value: CHF 4,271,982
+- ROI: 1.57
+- What this means:
+  - The first mortgage remains outstanding at CHF 1,144,000 even after 30 years (4,271,982 − 3,127,982 = 1,144,000).
+  - Capital efficiency (ROI 1.57) is higher than buying with extra (1.49) but absolute wealth is the lowest of all three scenarios.
+  - At every checkpoint (years 1, 6, 11, 16, 21, 26, 30) it trails renting.
+
+### Buying (with extra payments)
+- Total costs: CHF 2,736,212
+- Final net wealth: CHF 4,077,458
+- Home value: CHF 4,271,982
+- Extra payments made: CHF 742,965
+- ROI: 1.49
+- What this means:
+  - End-of-period mortgage is ~CHF 194,524 (4,271,982 − 4,077,458), meaning 83% of the initial CHF 1,144,000 was effectively repaid.
+  - Extra repayments increased final wealth by CHF 949,476 vs. no extra (4,077,458 − 3,127,982) for CHF 742,965 of additional cash—i.e., every extra CHF 1 reduced debt and lifted wealth by ~CHF 1.28 cumulatively over 30 years (about 0.8% annualized equivalent), including interest saved (~CHF 206k beyond the direct repayments).
+  - This strategy leads renting through year ~21, but renting eventually overtakes between years 21 and 26 and finishes ahead by CHF 397,310.
+
+### Renting
+- Total costs: CHF 1,829,837
+- Final net wealth: CHF 4,474,768 (investment portfolio)
+- ROI: 2.45
+- What this means:
+  - Lowest cumulative cash outlay and highest capital efficiency.
+  - The 5% investment return compounding on liquid capital outpaces the 3% property appreciation, even with a cheap 1.5% mortgage in the buy scenarios.
+  - Outperforms buying with no extra by CHF 1,346,786 and buying with extra by CHF 397,310 at year 30.
+
+## ROI versus absolute wealth
+- ROI ranking (capital efficiency): Renting (2.45) > Buying no extra (1.57) > Buying with extra (1.49)
+- Absolute wealth ranking: Renting (CHF 4.475m) > Buying with extra (CHF 4.077m) > Buying no extra (CHF 3.128m)
+- Insight: Extra amortization boosts absolute wealth (you own more of the house) but lowers ROI, because you spend more cash to get that wealth. By contrast, renting uses less cash to generate more investable capital, maximizing ROI.
+
+## Wealth trajectories and inflection points
+Key checkpoints (final net wealth):
+- Year 1: Buy no extra CHF 668,800 | Buy extra CHF 700,449 | Rent CHF 674,080
+- Year 6: Buy no extra CHF 957,532 | Buy extra CHF 1,147,427 | Rent CHF 1,011,055
+- Year 11: Buy no extra CHF 1,292,252 | Buy extra CHF 1,640,393 | Rent CHF 1,441,130
+- Year 16: Buy no extra CHF 1,680,283 | Buy extra CHF 2,186,671 | Rent CHF 1,990,027
+- Year 21: Buy no extra CHF 2,130,118 | Buy extra CHF 2,794,752 | Rent CHF 2,690,574
+- Year 26: Buy no extra CHF 2,651,601 | Buy extra CHF 3,474,480 | Rent CHF 3,584,669
+- Year 30: Buy no extra CHF 3,127,982 | Buy extra CHF 4,077,458 | Rent CHF 4,474,768
+
+Interpretation:
+- Buying with extra leads early and mid-horizon, beating renting from year 1 through ~year 21. Renting overtakes between years 21 and 26 (crossover likely around years 24–25) as 5% portfolio compounding outstrips 3% home appreciation.
+- Buying no extra remains behind renting throughout the 30-year period.
+
+## Capital efficiency versus absolute wealth: the trade-offs
+- Capital efficiency (ROI): Renting shines because less cash is tied up in the property and more is compounding at 5%.
+- Absolute wealth: Extra amortization meaningfully raises end wealth versus owning without extras (+CHF 949k), and it delivers the highest ownership-based wealth profile—yet still finishes behind renting by CHF 397k at year 30.
+- Liquidity: Renting preserves liquidity and optionality; buying concentrates wealth in a single, illiquid asset (the home), with transaction costs to access equity.
+
+## Recommendations by investor profile
+
+- Risk‑averse, stability‑focused
+  - Favor buying with extra payments. It reduces debt (down to ~CHF 195k after 30 years), smooths interest-rate risk, and delivers strong early/mid-term wealth on paper. Consider longer fixed-rate tranches for rate certainty. Accept that long-run (30‑year) wealth trails renting by ~CHF 397k under these assumptions.
+
+- Growth‑focused, return‑maximizing
+  - The numbers favor renting and investing (highest wealth and ROI). If you prefer owning, minimize voluntary amortization and keep investable capital compounding—though in this dataset, even “buy no extra” underperforms renting at 30 years.
+  - Revisit the choice if you have high-conviction views that: property appreciation will exceed 5% portfolio returns, or you can add value (renovations, densification) beyond 3% growth.
+
+- Flexibility‑seeking, mobility or career uncertainty
+  - Renting is attractive: lower upfront tie-up (down payment of CHF 616k not required), easier relocation, and superior financial outcomes here.
+  - If buying, keep debt flexible (e.g., SARON or laddered fixed tranches), avoid heavy prepayment penalties, and maintain a larger cash buffer.
+
+## Swiss‑specific considerations
+
+- Mortgage structure and amortization
+  - First mortgage (to ~65% LTV) is typically interest‑only; second mortgage (if any) is amortized down to 65% LTV. Here, LTV is 65% initially (no second mortgage), so no mandatory amortization.
+  - Voluntary amortization (extra payments) cut the remaining balance from CHF 1,144,000 to ~CHF 194,524 by year 30—most of the benefit stems from lower interest paid and equity build‑up.
+
+- Affordability and imputed stress testing
+  - Required household income: CHF 226,667/year (given). Swiss lenders typically stress test at ~5% interest plus ~1% maintenance (and sometimes ancillary costs), targeting total housing costs ≤ one‑third of gross income. On CHF 1,144,000 debt, 5% imputed interest is ~CHF 57,200; 1% maintenance on CHF 1.76m is ~CHF 17,600; total ~CHF 74,800—consistent with the one‑third rule at the stated income.
+
+- Rate risk and product choice
+  - Assess fixed vs. SARON mix, rollover risk, and potential prepayment penalties on fixed tranches if you plan to sell or refinance early.
+
+- Taxes (cantonal)
+  - Eigenmietwert (imputed rental value) and mortgage interest deductibility can materially affect net costs. Results above do not reflect tax effects; model them for your canton.
+  - Transaction costs (notary/land transfer/registry) and future sale costs can be 2–5% depending on canton and should be included in a full plan.
+
+- Pillar 2/3a
+  - Consider pledge vs. withdrawal to optimize amortization, tax, and liquidity. Pledging can preserve investable assets (supporting the higher-ROI approach) while meeting affordability.
+
+- Rent indexation
+  - The 1.6% rent increase assumption aligns with Swiss reference rate and CPI dynamics; deviations will shift the renting outcome.
+
+## Actionable insights
+- Under the stated assumptions (5% portfolio returns, 3% home appreciation, 1.5% mortgage), renting delivers both the highest ROI (2.45) and the highest final wealth (CHF 4.475m).
+- If you value early net-worth visibility and lower rate risk, buying with extra payments is compelling through the first two decades, but expect renting to pull ahead by the mid‑20s and finish ahead by CHF 397k at 30 years.
+- If you buy:
+  - Choose a mortgage structure aligned with your horizon; avoid hefty penalties if relocation is possible.
+  - Decide deliberately on amortization: extra payments raise end wealth but reduce capital efficiency; minimal amortization preserves liquidity and ROI potential (if you invest the difference).
+- Next steps:
+  - Run sensitivities on key variables (investment returns ±2%, appreciation ±1%, interest rates 1.5–3.0%, rent inflation) and include canton‑specific taxes and transaction costs.
+  - Maintain an ample cash buffer for maintenance and rate resets.
+  - Confirm lender affordability under current imputed rate assumptions and your income profile.
+
+Overall, given today’s inputs, renting and investing is the financially superior strategy over 30 years, while buying with extra amortization offers stronger early/mid-horizon wealth and risk comfort, at the cost of lower long-run efficiency and a modestly lower terminal wealth.

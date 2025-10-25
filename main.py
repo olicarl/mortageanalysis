@@ -8,7 +8,21 @@ over a 30-year period, following Swiss mortgage regulations and characteristics.
 import numpy as np
 import matplotlib.pyplot as plt
 from dataclasses import dataclass
-from typing import List, Tuple
+from typing import List, Tuple, Dict, Any
+from datetime import datetime
+import os
+import re
+from dotenv import load_dotenv
+from openai import OpenAI
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.units import inch
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, PageBreak, Table, TableStyle, ListFlowable, ListItem, HRFlowable
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_LEFT
+
+# Load environment variables from .env file
+load_dotenv()
 
 
 @dataclass
@@ -596,8 +610,593 @@ class SwissMortgageAnalysis:
         print("="*80 + "\n")
 
 
-def run_scenario(scenario_name: str, inputs: MortgageInputs, output_filename: str = None):
-    """Run a single scenario analysis"""
+def prepare_data_for_report(
+    inputs: MortgageInputs,
+    buy_costs: np.ndarray,
+    buy_wealth: np.ndarray,
+    buy_details: Dict[str, Any],
+    rent_costs: np.ndarray,
+    rent_wealth: np.ndarray,
+    rent_details: Dict[str, Any],
+    buy_extra_costs: np.ndarray = None,
+    buy_extra_wealth: np.ndarray = None,
+    buy_extra_details: Dict[str, Any] = None,
+    required_income: float = 0,
+    annual_housing_costs: float = 0
+) -> Dict[str, Any]:
+    """
+    Prepare all calculation data in a structured format for OpenAI report generation.
+    
+    Returns a dictionary containing all relevant information about the analysis.
+    """
+    
+    # Calculate ROI values
+    roi_buy_no_extra = buy_wealth[-1] / buy_costs[-1] if buy_costs[-1] > 0 else 0
+    roi_rent = rent_wealth[-1] / rent_costs[-1] if rent_costs[-1] > 0 else 0
+    roi_buy_extra = buy_extra_wealth[-1] / buy_extra_costs[-1] if buy_extra_costs is not None and buy_extra_costs[-1] > 0 else None
+    
+    # Determine best strategy
+    wealth_diff_no_extra = buy_wealth[-1] - rent_wealth[-1]
+    wealth_diff_with_extra = buy_extra_wealth[-1] - rent_wealth[-1] if buy_extra_wealth is not None else None
+    
+    data = {
+        "analysis_parameters": {
+            "property_value": inputs.property_value,
+            "down_payment_percent": inputs.down_payment_percent,
+            "down_payment_amount": buy_details['down_payment'],
+            "first_mortgage": buy_details['initial_first_mortgage'],
+            "second_mortgage": buy_details['initial_second_mortgage'],
+            "annual_rent_initial": inputs.annual_rent,
+            "first_mortgage_rate": inputs.interest_rate_first_mortgage,
+            "second_mortgage_rate": inputs.interest_rate_second_mortgage,
+            "investment_return_rate": inputs.investment_return_rate,
+            "housing_appreciation_rate": inputs.housing_appreciation_rate,
+            "annual_rent_increase_rate": inputs.annual_rent_increase_rate,
+            "analysis_period_years": inputs.years,
+            "monthly_cost_of_living": inputs.monthly_cost_of_living,
+            "required_household_income": required_income,
+            "annual_housing_costs": annual_housing_costs,
+        },
+        "buying_no_extra": {
+            "total_costs": float(buy_costs[-1]),
+            "final_net_wealth": float(buy_wealth[-1]),
+            "final_property_value": float(buy_details['property_values'][-1]),
+            "remaining_first_mortgage": float(buy_details['outstanding_first_mortgage'][-1]),
+            "remaining_second_mortgage": float(buy_details['outstanding_second_mortgage'][-1]),
+            "roi": float(roi_buy_no_extra),
+            "wealth_trajectory": buy_wealth.tolist(),
+            "cost_trajectory": buy_costs.tolist(),
+        },
+        "renting": {
+            "total_costs": float(rent_costs[-1]),
+            "final_net_wealth": float(rent_wealth[-1]),
+            "final_investment_portfolio": float(rent_details['investment_portfolio'][-1]),
+            "roi": float(roi_rent),
+            "wealth_trajectory": rent_wealth.tolist(),
+            "cost_trajectory": rent_costs.tolist(),
+        },
+        "comparison": {
+            "wealth_difference_no_extra": float(wealth_diff_no_extra),
+            "renting_advantage_no_extra": wealth_diff_no_extra < 0,
+            "roi_winner": "Renting" if roi_rent > roi_buy_no_extra else "Buying (no extra)",
+            "absolute_wealth_winner": "Renting" if wealth_diff_no_extra < 0 else "Buying (no extra)",
+        }
+    }
+    
+    # Add extra payment scenario if available
+    if buy_extra_costs is not None:
+        data["buying_with_extra"] = {
+            "total_costs": float(buy_extra_costs[-1]),
+            "final_net_wealth": float(buy_extra_wealth[-1]),
+            "final_property_value": float(buy_extra_details['property_values'][-1]),
+            "remaining_first_mortgage": float(buy_extra_details['outstanding_first_mortgage'][-1]),
+            "remaining_second_mortgage": float(buy_extra_details['outstanding_second_mortgage'][-1]),
+            "roi": float(roi_buy_extra),
+            "wealth_trajectory": buy_extra_wealth.tolist(),
+            "cost_trajectory": buy_extra_costs.tolist(),
+            "extra_payments_made": float(buy_extra_costs[-1] - buy_costs[-1]),
+        }
+        data["comparison"]["wealth_difference_with_extra"] = float(wealth_diff_with_extra)
+        data["comparison"]["renting_advantage_with_extra"] = wealth_diff_with_extra < 0
+    
+    return data
+
+
+def generate_ai_report(data: Dict[str, Any], api_key: str = None) -> str:
+    """
+    Generate an extended analysis report using OpenAI API.
+    
+    Args:
+        data: Structured data from prepare_data_for_report
+        api_key: OpenAI API key (if None, will try to get from environment)
+    
+    Returns:
+        Generated report text
+    """
+    
+    # Get API key from environment if not provided
+    if api_key is None:
+        api_key = os.environ.get("OPENAI_API_KEY")
+        if not api_key:
+            raise ValueError("OpenAI API key not found. Set OPENAI_API_KEY environment variable or pass api_key parameter.")
+    
+    client = OpenAI(api_key=api_key)
+    
+    # Prepare context for the AI
+    context = """You are a financial analyst specializing in Swiss real estate and personal finance. 
+You have been provided with detailed data from a comprehensive 30-year rent vs. buy analysis for a Swiss property.
+
+Your task is to write a professional, insightful report analyzing the financial outcomes. The report should:
+1. Start with an executive summary highlighting the key findings as continous text with additional short bullet points
+2. Explain the analysis methodology briefly
+3. Provide detailed analysis of each scenario (buying without extra payments, buying with extra payments, renting) for each scenario write an interpretation of the results as a continous text
+4. Compare Return on Investment (ROI) vs. absolute wealth outcomes
+5. Discuss the wealth trajectories over time and key inflection points
+6. Analyze the trade-offs between capital efficiency and absolute wealth accumulation as a continous text
+7. Provide recommendations based on different investor profiles (risk-averse, growth-focused, flexibility-seeking) as a continous text for each profile
+8. Conclude with actionable insights
+
+Be specific with numbers from the data provided. Make the report informative, balanced, and actionable. Try to achieve a good balance between bullet points and paragraphs."""
+
+    # Format the data for the prompt
+    data_summary = f"""
+ANALYSIS PARAMETERS:
+- Property Value: CHF {data['analysis_parameters']['property_value']:,.0f}
+- Down Payment: CHF {data['analysis_parameters']['down_payment_amount']:,.0f} ({data['analysis_parameters']['down_payment_percent']}%)
+- First Mortgage: CHF {data['analysis_parameters']['first_mortgage']:,.0f}
+- Second Mortgage: CHF {data['analysis_parameters']['second_mortgage']:,.0f}
+- Annual Rent (Initial): CHF {data['analysis_parameters']['annual_rent_initial']:,.0f}
+- Required Household Income: CHF {data['analysis_parameters']['required_household_income']:,.0f}/year
+- Analysis Period: {data['analysis_parameters']['analysis_period_years']} years
+
+RATES:
+- First Mortgage Rate: {data['analysis_parameters']['first_mortgage_rate']}%
+- Second Mortgage Rate: {data['analysis_parameters']['second_mortgage_rate']}%
+- Investment Return Rate: {data['analysis_parameters']['investment_return_rate']}%
+- Housing Appreciation Rate: {data['analysis_parameters']['housing_appreciation_rate']}%
+- Annual Rent Increase Rate: {data['analysis_parameters']['annual_rent_increase_rate']}%
+
+FINAL OUTCOMES (AFTER 30 YEARS):
+
+Buying (No Extra Payments):
+- Total Costs: CHF {data['buying_no_extra']['total_costs']:,.0f}
+- Final Net Wealth: CHF {data['buying_no_extra']['final_net_wealth']:,.0f}
+- Property Value: CHF {data['buying_no_extra']['final_property_value']:,.0f}
+- ROI: {data['buying_no_extra']['roi']:.2f} (returns CHF {data['buying_no_extra']['roi']:.2f} per CHF 1.00 spent)
+"""
+
+    if 'buying_with_extra' in data:
+        data_summary += f"""
+Buying (With Extra Payments):
+- Total Costs: CHF {data['buying_with_extra']['total_costs']:,.0f}
+- Final Net Wealth: CHF {data['buying_with_extra']['final_net_wealth']:,.0f}
+- Property Value: CHF {data['buying_with_extra']['final_property_value']:,.0f}
+- ROI: {data['buying_with_extra']['roi']:.2f} (returns CHF {data['buying_with_extra']['roi']:.2f} per CHF 1.00 spent)
+- Extra Payments Made: CHF {data['buying_with_extra']['extra_payments_made']:,.0f}
+"""
+
+    data_summary += f"""
+Renting:
+- Total Costs: CHF {data['renting']['total_costs']:,.0f}
+- Final Net Wealth: CHF {data['renting']['final_net_wealth']:,.0f}
+- Investment Portfolio: CHF {data['renting']['final_investment_portfolio']:,.0f}
+- ROI: {data['renting']['roi']:.2f} (returns CHF {data['renting']['roi']:.2f} per CHF 1.00 spent)
+
+COMPARISON:
+- ROI Winner: {data['comparison']['roi_winner']}
+- Absolute Wealth Winner: {data['comparison']['absolute_wealth_winner']}
+- Wealth Difference (Buying no extra vs Renting): CHF {data['comparison']['wealth_difference_no_extra']:,.0f}
+"""
+
+    if 'wealth_difference_with_extra' in data['comparison']:
+        data_summary += f"- Wealth Difference (Buying with extra vs Renting): CHF {data['comparison']['wealth_difference_with_extra']:,.0f}\n"
+
+    # Sample wealth trajectory at key years
+    years_to_sample = [0, 5, 10, 15, 20, 25, 29]  # Year 30 is index 29
+    data_summary += "\nWEALTH TRAJECTORY AT KEY YEARS:\n"
+    for year_idx in years_to_sample:
+        year = year_idx + 1
+        data_summary += f"Year {year}:\n"
+        data_summary += f"  - Buying (no extra): CHF {data['buying_no_extra']['wealth_trajectory'][year_idx]:,.0f}\n"
+        if 'buying_with_extra' in data:
+            data_summary += f"  - Buying (with extra): CHF {data['buying_with_extra']['wealth_trajectory'][year_idx]:,.0f}\n"
+        data_summary += f"  - Renting: CHF {data['renting']['wealth_trajectory'][year_idx]:,.0f}\n"
+    
+    # Make the API call using GPT-5; use max_completion_tokens (required by this model)
+    response = client.chat.completions.create(
+        model="gpt-5",
+        messages=[
+            {"role": "system", "content": context},
+            {"role": "user", "content": f"Please analyze this rent vs. buy analysis data and write a comprehensive report in Markdown format:\n\n{data_summary}"}
+        ],
+        max_completion_tokens=100000
+    )
+    
+    report_text = response.choices[0].message.content
+    # Persist raw response for debugging
+    try:
+        ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+        raw_path = f"openai_response_raw_{ts}.txt"
+        with open(raw_path, 'w', encoding='utf-8') as f:
+            f.write(report_text or "")
+        # Also persist normalized markdown
+        normalized = normalize_markdown(report_text or "")
+        norm_path = f"openai_response_normalized_{ts}.txt"
+        with open(norm_path, 'w', encoding='utf-8') as f:
+            f.write(normalized)
+    except Exception:
+        pass
+
+    return report_text
+
+
+def normalize_markdown(markdown_text: str) -> str:
+    """
+    Normalize Markdown that may come back as a single long line by inserting
+    line breaks before headings, lists, and numbered lists, and isolating
+    horizontal rules. This helps the downstream parser which expects
+    line-oriented Markdown.
+    """
+    if not markdown_text:
+        return markdown_text
+    text = markdown_text
+    # Ensure horizontal rules are on their own lines
+    text = re.sub(r"[ \t]*([-_*]{3,})[ \t]*", "\n---\n", text)
+    # Insert line breaks before inline headings like "... ## Heading" (do not consume newlines)
+    text = re.sub(r"[ \t]+(#{1,6})[ \t]+(?=\S)", lambda m: "\n" + m.group(1) + " ", text)
+    # After a heading on the same line, split before following list markers (preserve indentation)
+    text = re.sub(r"(#{1,6}\s+[^\n]+?)[ \t]+([ \t]*[-*][ \t]+)", r"\1\n\2", text)
+    text = re.sub(r"(#{1,6}\s+[^\n]+?)[ \t]+([ \t]*\d+\.[ \t]+)", r"\1\n\2", text)
+    # Split before list markers only when preceded by sentence/phrase boundaries (preserve indentation)
+    text = re.sub(r"([\.:;!\?\)])[ \t]+([ \t]*[-*][ \t]+)", r"\1\n\2", text)
+    text = re.sub(r"([\.:;!\?\)])[ \t]+([ \t]*\d+\.[ \t]+)", r"\1\n\2", text)
+    # Collapse excessive blank lines
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    return text.strip()
+
+
+def parse_markdown_to_reportlab(markdown_text: str, styles: dict) -> List:
+    """
+    Parse markdown text and convert it to ReportLab flowables.
+    
+    Supports:
+    - Headings (# ## ###)
+    - Bold (**text** or __text__)
+    - Italic (*text* or _text_)
+    - Lists (- or * for bullets, 1. for numbered)
+    - Paragraphs
+    """
+    # Normalize AI-generated Markdown that may be missing newlines
+    markdown_text = normalize_markdown(markdown_text)
+    flowables = []
+    lines = markdown_text.split('\n')
+    i = 0
+
+    def is_bullet_line(s: str) -> bool:
+        return re.match(r'^\s*[-*]\s+\S', s) is not None
+
+    def is_numbered_line(s: str) -> bool:
+        return re.match(r'^\s*\d+\.\s+\S', s) is not None
+
+    while i < len(lines):
+        raw_line = lines[i]
+        stripped = raw_line.strip()
+
+        # Skip empty lines
+        if not stripped:
+            i += 1
+            continue
+
+        # Heading 1/2/3
+        if stripped.startswith('# ') and not stripped.startswith('## '):
+            text = stripped[2:].strip()
+            flowables.append(Paragraph(text, styles['heading1']))
+            flowables.append(Spacer(1, 0.2*inch))
+            i += 1
+            continue
+        elif stripped.startswith('## ') and not stripped.startswith('### '):
+            text = stripped[3:].strip()
+            flowables.append(Paragraph(text, styles['heading2']))
+            flowables.append(Spacer(1, 0.15*inch))
+            i += 1
+            continue
+        elif stripped.startswith('### '):
+            text = stripped[4:].strip()
+            flowables.append(Paragraph(text, styles['heading3']))
+            flowables.append(Spacer(1, 0.1*inch))
+            i += 1
+            continue
+
+        # Horizontal rule
+        if stripped in ('---', '***', '___'):
+            flowables.append(HRFlowable(width='100%', thickness=0.5, color=colors.HexColor('#CCCCCC')))
+            flowables.append(Spacer(1, 0.1*inch))
+            i += 1
+            continue
+
+        # Bullet list (supports nested by indent via leftIndent)
+        if is_bullet_line(raw_line):
+            list_items = []
+            while i < len(lines) and is_bullet_line(lines[i]):
+                item_raw = lines[i]
+                leading_spaces = len(item_raw) - len(item_raw.lstrip(' '))
+                indent_level = max(0, leading_spaces // 2)
+                content = re.sub(r'^\s*[-*]\s+', '', item_raw).strip()
+                content = format_inline_markdown(content)
+                list_items.append(ListItem(Paragraph(content, styles['body']), leftIndent=20 + indent_level * 10))
+                i += 1
+            flowables.append(ListFlowable(list_items, bulletType='bullet', start='•'))
+            flowables.append(Spacer(1, 0.1*inch))
+            continue
+
+        # Numbered list (supports nested by indent via leftIndent)
+        if is_numbered_line(raw_line):
+            list_items = []
+            while i < len(lines) and is_numbered_line(lines[i]):
+                item_raw = lines[i]
+                leading_spaces = len(item_raw) - len(item_raw.lstrip(' '))
+                indent_level = max(0, leading_spaces // 2)
+                content = re.sub(r'^\s*\d+\.\s+', '', item_raw).strip()
+                content = format_inline_markdown(content)
+                list_items.append(ListItem(Paragraph(content, styles['body']), leftIndent=20 + indent_level * 10))
+                i += 1
+            flowables.append(ListFlowable(list_items, bulletType='1'))
+            flowables.append(Spacer(1, 0.1*inch))
+            continue
+
+        # Regular paragraph
+        para_lines = []
+        while (
+            i < len(lines)
+            and lines[i].strip()
+            and not lines[i].strip().startswith('#')
+            and not is_bullet_line(lines[i])
+            and not is_numbered_line(lines[i])
+            and lines[i].strip() not in ('---', '***', '___')
+        ):
+            para_lines.append(lines[i].strip())
+            i += 1
+
+        if para_lines:
+            para_text = ' '.join(para_lines)
+            para_text = format_inline_markdown(para_text)
+            flowables.append(Paragraph(para_text, styles['body']))
+            flowables.append(Spacer(1, 0.1*inch))
+
+    return flowables
+
+
+def format_inline_markdown(text: str) -> str:
+    """
+    Format inline markdown (bold, italic) to ReportLab HTML tags.
+    """
+    # Bold (**text** or __text__)
+    text = re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', text)
+    text = re.sub(r'__(.+?)__', r'<b>\1</b>', text)
+    
+    # Italic (*text* or _text_)
+    text = re.sub(r'\*(.+?)\*', r'<i>\1</i>', text)
+    text = re.sub(r'_(.+?)_', r'<i>\1</i>', text)
+    
+    # Escape any remaining special characters for ReportLab
+    text = text.replace('&', '&amp;')
+    text = text.replace('<', '&lt;').replace('>', '&gt;')
+    # But restore our intentional HTML tags
+    text = text.replace('&lt;b&gt;', '<b>').replace('&lt;/b&gt;', '</b>')
+    text = text.replace('&lt;i&gt;', '<i>').replace('&lt;/i&gt;', '</i>')
+    
+    return text
+
+
+def generate_pdf_report(report_text: str, data: Dict[str, Any], plot_filename: str = None) -> str:
+    """
+    Generate a PDF report from the AI-generated text and analysis data.
+    
+    Args:
+        report_text: The AI-generated report text
+        data: Analysis data dictionary
+        plot_filename: Optional path to the plot image to include
+    
+    Returns:
+        Path to the generated PDF file
+    """
+    
+    # Generate filename with timestamp
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    pdf_filename = f"mortgage_analysis_report_{timestamp}.pdf"
+    
+    # Create PDF document
+    doc = SimpleDocTemplate(pdf_filename, pagesize=A4,
+                           topMargin=0.75*inch, bottomMargin=0.75*inch,
+                           leftMargin=0.75*inch, rightMargin=0.75*inch)
+    
+    # Container for PDF elements
+    story = []
+    
+    # Define styles
+    styles = getSampleStyleSheet()
+    title_style = ParagraphStyle(
+        'CustomTitle',
+        parent=styles['Heading1'],
+        fontSize=24,
+        textColor=colors.HexColor('#2E86AB'),
+        spaceAfter=30,
+        alignment=TA_CENTER
+    )
+    
+    heading_style = ParagraphStyle(
+        'CustomHeading',
+        parent=styles['Heading2'],
+        fontSize=14,
+        textColor=colors.HexColor('#2E86AB'),
+        spaceAfter=12,
+        spaceBefore=12
+    )
+    
+    body_style = ParagraphStyle(
+        'CustomBody',
+        parent=styles['BodyText'],
+        fontSize=10,
+        alignment=TA_JUSTIFY,
+        spaceAfter=12
+    )
+    
+    # Custom styles for markdown parsing
+    heading1_style = ParagraphStyle(
+        'Heading1',
+        parent=styles['Heading1'],
+        fontSize=16,
+        textColor=colors.HexColor('#2E86AB'),
+        spaceAfter=12,
+        spaceBefore=12,
+        fontName='Helvetica-Bold'
+    )
+    
+    heading2_style = ParagraphStyle(
+        'Heading2',
+        parent=styles['Heading2'],
+        fontSize=13,
+        textColor=colors.HexColor('#2E86AB'),
+        spaceAfter=10,
+        spaceBefore=10,
+        fontName='Helvetica-Bold'
+    )
+    
+    heading3_style = ParagraphStyle(
+        'Heading3',
+        parent=styles['Heading3'],
+        fontSize=11,
+        textColor=colors.HexColor('#1E5A78'),
+        spaceAfter=8,
+        spaceBefore=8,
+        fontName='Helvetica-Bold'
+    )
+    
+    markdown_styles = {
+        'heading1': heading1_style,
+        'heading2': heading2_style,
+        'heading3': heading3_style,
+        'body': body_style
+    }
+    
+    # Add title page
+    story.append(Paragraph("Swiss Mortgage Analysis", title_style))
+    story.append(Paragraph("Comprehensive Rent vs. Buy Report", styles['Heading2']))
+    story.append(Spacer(1, 0.3*inch))
+    
+    # Add date and property info
+    report_date = datetime.now().strftime("%B %d, %Y")
+    story.append(Paragraph(f"<b>Report Date:</b> {report_date}", body_style))
+    story.append(Paragraph(f"<b>Property Value:</b> CHF {data['analysis_parameters']['property_value']:,.0f}", body_style))
+    story.append(Paragraph(f"<b>Analysis Period:</b> {data['analysis_parameters']['analysis_period_years']} years", body_style))
+    story.append(Spacer(1, 0.3*inch))
+    
+    # Add comprehensive input parameters table
+    story.append(Paragraph("Analysis Input Parameters", heading_style))
+    
+    params = data['analysis_parameters']
+    input_data = [
+        ['Parameter', 'Value'],
+        ['Property Value', f"CHF {params['property_value']:,.0f}"],
+        ['Down Payment', f"CHF {params['down_payment_amount']:,.0f} ({params['down_payment_percent']:.1f}%)"],
+        ['First Mortgage', f"CHF {params['first_mortgage']:,.0f}"],
+        ['Second Mortgage', f"CHF {params['second_mortgage']:,.0f}"],
+        ['Initial Annual Rent', f"CHF {params['annual_rent_initial']:,.0f}"],
+        ['First Mortgage Rate', f"{params['first_mortgage_rate']:.2f}%"],
+        ['Second Mortgage Rate', f"{params['second_mortgage_rate']:.2f}%"],
+        ['Investment Return Rate', f"{params['investment_return_rate']:.2f}%"],
+        ['Housing Appreciation Rate', f"{params['housing_appreciation_rate']:.2f}%"],
+        ['Annual Rent Increase Rate', f"{params['annual_rent_increase_rate']:.2f}%"],
+        ['Analysis Period', f"{params['analysis_period_years']} years"],
+    ]
+    
+    if params['monthly_cost_of_living'] > 0:
+        input_data.extend([
+            ['Monthly Cost of Living', f"CHF {params['monthly_cost_of_living']:,.0f}"],
+            ['Required Household Income', f"CHF {params['required_household_income']:,.0f}/year"],
+            ['Annual Housing Costs', f"CHF {params['annual_housing_costs']:,.0f}"],
+        ])
+    
+    input_table = Table(input_data, colWidths=[3.5*inch, 2.5*inch])
+    input_table.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#2E86AB')),
+        ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+        ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+        ('FONTSIZE', (0, 0), (-1, 0), 11),
+        ('BOTTOMPADDING', (0, 0), (-1, 0), 12),
+        ('BACKGROUND', (0, 1), (-1, -1), colors.beige),
+        ('GRID', (0, 0), (-1, -1), 1, colors.black),
+        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        ('LEFTPADDING', (0, 0), (-1, -1), 10),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 10),
+    ]))
+    
+    story.append(input_table)
+    story.append(Spacer(1, 0.3*inch))
+    
+    # Add key findings summary table
+    story.append(Paragraph("Key Findings Summary", heading_style))
+    
+    summary_data = [
+        ['Scenario', 'Total Cost', 'Final Wealth', 'ROI'],
+        ['Buying (no extra)', 
+         f"CHF {data['buying_no_extra']['total_costs']:,.0f}",
+         f"CHF {data['buying_no_extra']['final_net_wealth']:,.0f}",
+         f"{data['buying_no_extra']['roi']:.2f}"],
+        ['Renting', 
+         f"CHF {data['renting']['total_costs']:,.0f}",
+         f"CHF {data['renting']['final_net_wealth']:,.0f}",
+         f"{data['renting']['roi']:.2f}"],
+    ]
+    
+    if 'buying_with_extra' in data:
+        summary_data.insert(2, [
+            'Buying (with extra)',
+            f"CHF {data['buying_with_extra']['total_costs']:,.0f}",
+            f"CHF {data['buying_with_extra']['final_net_wealth']:,.0f}",
+            f"{data['buying_with_extra']['roi']:.2f}"
+        ])
+    
+    summary_table = Table(summary_data, colWidths=[2*inch, 1.5*inch, 1.5*inch, 1*inch])
+    summary_table.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#2E86AB')),
+        ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+        ('FONTSIZE', (0, 0), (-1, 0), 12),
+        ('BOTTOMPADDING', (0, 0), (-1, 0), 12),
+        ('BACKGROUND', (0, 1), (-1, -1), colors.beige),
+        ('GRID', (0, 0), (-1, -1), 1, colors.black)
+    ]))
+    
+    story.append(summary_table)
+    story.append(PageBreak())
+    
+    # Add the AI-generated report with proper markdown parsing
+    story.append(Paragraph("Detailed Analysis", heading_style))
+    story.append(Spacer(1, 0.2*inch))
+    
+    # Parse markdown and add to story
+    markdown_flowables = parse_markdown_to_reportlab(report_text, markdown_styles)
+    story.extend(markdown_flowables)
+    
+    # Build the PDF
+    doc.build(story)
+    
+    return pdf_filename
+
+
+def run_scenario(scenario_name: str, inputs: MortgageInputs, output_filename: str = None, generate_ai_report_flag: bool = False):
+    """
+    Run a single scenario analysis
+    
+    Args:
+        scenario_name: Name of the scenario
+        inputs: MortgageInputs configuration
+        output_filename: Optional custom filename for plot (default: generated from scenario_name)
+        generate_ai_report_flag: If True, generate AI-powered PDF report (requires OPENAI_API_KEY)
+    """
     print(f"\nRunning scenario: {scenario_name}")
     print("-" * 80)
     
@@ -607,6 +1206,69 @@ def run_scenario(scenario_name: str, inputs: MortgageInputs, output_filename: st
     
     analysis = SwissMortgageAnalysis(inputs)
     analysis.plot_comparison(output_filename)
+    
+    # Generate AI report if requested
+    if generate_ai_report_flag:
+        print("\n" + "="*80)
+        print("GENERATING AI-POWERED REPORT")
+        print("="*80)
+        
+        try:
+            # Calculate all the data needed for the report
+            required_income, annual_housing_costs, _ = analysis.calculate_required_income()
+            
+            # Get buying scenario (no extra payments)
+            buy_costs, buy_wealth, buy_details = analysis.calculate_buying_scenario(with_extra_payments=False)
+            
+            # Get renting scenario
+            rent_costs, rent_wealth, rent_details = analysis.calculate_renting_scenario()
+            
+            # Get buying scenario (with extra payments) if applicable
+            buy_extra_costs, buy_extra_wealth, buy_extra_details = None, None, None
+            if inputs.monthly_cost_of_living > 0:
+                buy_extra_costs, buy_extra_wealth, buy_extra_details = analysis.calculate_buying_scenario(with_extra_payments=True)
+            
+            # Prepare data for OpenAI
+            print("\n📊 Preparing analysis data...")
+            data = prepare_data_for_report(
+                inputs=inputs,
+                buy_costs=buy_costs,
+                buy_wealth=buy_wealth,
+                buy_details=buy_details,
+                rent_costs=rent_costs,
+                rent_wealth=rent_wealth,
+                rent_details=rent_details,
+                buy_extra_costs=buy_extra_costs,
+                buy_extra_wealth=buy_extra_wealth,
+                buy_extra_details=buy_extra_details,
+                required_income=required_income,
+                annual_housing_costs=annual_housing_costs
+            )
+            
+            # Generate AI report
+            print("🤖 Calling OpenAI API to generate report (this may take 10-20 seconds)...")
+            report_text = generate_ai_report(data)
+            
+            # Generate PDF
+            print("📄 Creating PDF document...")
+            pdf_filename = generate_pdf_report(report_text, data, plot_filename=output_filename)
+            
+            print(f"\n✅ AI Report generated successfully!")
+            print(f"   📁 Report saved as: {pdf_filename}")
+            print(f"   📈 Plot saved as: {output_filename}")
+            
+        except ValueError as e:
+            print(f"\n❌ Error generating AI report: {e}")
+            print("   💡 To enable AI reports, set the OPENAI_API_KEY environment variable:")
+            print("      export OPENAI_API_KEY='your-api-key-here'")
+        except Exception as e:
+            print(f"\n❌ Unexpected error generating AI report:")
+            print(f"   Error type: {type(e).__name__}")
+            print(f"   Error message: {e}")
+            print("\n   Full traceback:")
+            import traceback
+            traceback.print_exc()
+            print("\n   The analysis and plots were still generated successfully.")
 
 
 def main():
@@ -614,17 +1276,34 @@ def main():
     Main function demonstrating various scenarios for Swiss mortgage analysis.
     
     Modify the parameters below to run different scenarios.
+    
+    To enable AI-powered PDF report generation, set OPENAI_API_KEY environment variable:
+        export OPENAI_API_KEY='your-api-key-here'
+    
+    Or set GENERATE_AI_REPORT=true to enable report generation:
+        export GENERATE_AI_REPORT=true
     """
+    
+    # Check if AI report generation is enabled
+    generate_report = os.environ.get("GENERATE_AI_REPORT", "false").lower() in ["true", "1", "yes"]
+    
+    if generate_report:
+        print("\n🤖 AI Report Generation: ENABLED")
+        if not os.environ.get("OPENAI_API_KEY"):
+            print("⚠️  Warning: OPENAI_API_KEY not set. Report generation will fail.")
+    else:
+        print("\n📊 AI Report Generation: DISABLED")
+        print("   To enable, set: export GENERATE_AI_REPORT=true")
     
     # Scenario 1: Conservative Investment Returns (with extra payments)
     scenario_1 = MortgageInputs(
         property_value=1_760_000,  # CHF 1.76 million property
         annual_rent=48_000,  # CHF 3,500 per month
         down_payment_percent=35,  # 35% down payment
-        interest_rate_first_mortgage=1.5,  # 2.0% for first mortgage
-        interest_rate_second_mortgage=2.0,  # 2.5% for second mortgage (typically higher)
+        interest_rate_first_mortgage=1.5,  # 1.5% for first mortgage
+        interest_rate_second_mortgage=2.0,  # 2.0% for second mortgage (typically higher)
         investment_return_rate=5.0,  # 5% annual return on investments (for renter)
-        housing_appreciation_rate=3.0,  # 2% annual property appreciation
+        housing_appreciation_rate=3.0,  # 3% annual property appreciation
         annual_rent_increase_rate=1.6,  # 1.6% annual rent increase
         monthly_cost_of_living=8000,  # CHF 8,000 monthly cost of living for family of 4
     )
@@ -636,11 +1315,11 @@ def main():
     print("="*80)
     
     # Run Scenario 1
-    run_scenario("Conservative Investment Returns", scenario_1)
+    run_scenario("Conservative Investment Returns", scenario_1, generate_ai_report_flag=generate_report)
     
     # Uncomment to run additional scenarios:
-    # run_scenario("Optimistic Market Conditions", scenario_2)
-    # run_scenario("Higher Interest Rate Environment", scenario_3)
+    # run_scenario("Optimistic Market Conditions", scenario_2, generate_ai_report_flag=generate_report)
+    # run_scenario("Higher Interest Rate Environment", scenario_3, generate_ai_report_flag=generate_report)
     
     print("\n✓ Analysis complete!")
     print("\nTo run different scenarios, modify the parameters in main() function")

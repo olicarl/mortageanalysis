@@ -65,6 +65,14 @@ The comparison shows which strategy builds more wealth over 30 years.
   - Identify which strategy delivers the best return on every franc invested
   - Shows both absolute wealth and capital efficiency
 
+- **AI-Powered PDF Report Generation** ✨ NEW
+  - Generate comprehensive analysis reports using OpenAI GPT-4
+  - Includes executive summary, detailed analysis, and actionable insights
+  - Professional PDF format with tables and formatting
+  - Timestamped filenames for easy tracking
+  - Swiss-specific financial recommendations
+  - Optional feature (requires OpenAI API key)
+
 - **Visual Output**
   - Cumulative costs comparison
   - Net wealth over time
@@ -81,7 +89,7 @@ The comparison shows which strategy builds more wealth over 30 years.
 
    Or manually install:
    ```bash
-   pip install numpy matplotlib
+   pip install numpy matplotlib openai reportlab python-dotenv markdown
    ```
 
 2. **Run the analysis:**
@@ -92,6 +100,56 @@ The comparison shows which strategy builds more wealth over 30 years.
    ```
 
    This will generate a PNG file with the analysis plots (e.g., `conservative_investment_returns.png`)
+
+3. **Optional: Enable AI-Powered Report Generation:**
+   
+   To generate comprehensive PDF reports with AI analysis:
+   
+   **Method 1: Using .env file (Recommended)**
+   
+   ```bash
+   # Copy the example file
+   cp .env.example .env
+   
+   # Edit .env and add your OpenAI API key
+   nano .env  # or use your preferred editor
+   ```
+   
+   Your `.env` file should look like:
+   ```
+   OPENAI_API_KEY=sk-proj-your-actual-key-here
+   GENERATE_AI_REPORT=true
+   ```
+   
+   Then simply run:
+   ```bash
+   uv run main.py
+   ```
+   
+   **Method 2: Using environment variables**
+   
+   ```bash
+   # Set your OpenAI API key
+   export OPENAI_API_KEY='your-api-key-here'
+   
+   # Enable report generation
+   export GENERATE_AI_REPORT=true
+   
+   # Run the analysis
+   uv run main.py
+   ```
+   
+   **Output:**
+   - A PNG plot file (e.g., `conservative_investment_returns.png`)
+   - A timestamped PDF report (e.g., `mortgage_analysis_report_20250121_143052.pdf`)
+   
+   **Getting an OpenAI API key:**
+   - Sign up at [platform.openai.com](https://platform.openai.com)
+   - Navigate to API Keys section
+   - Create a new secret key
+   - Add credits to your account (report generation costs ~$0.05-0.15 per report)
+   
+   **Security Note:** The `.env` file is already in `.gitignore` and will not be committed to git. This keeps your API key safe.
 
 ## Input Parameters
 
@@ -916,6 +974,90 @@ Renting remains advantageous throughout the 30-year period
 ================================================================================
 ```
 
+## AI-Powered PDF Report
+
+When AI report generation is enabled (via `GENERATE_AI_REPORT=true`), the tool generates a comprehensive PDF report that includes:
+
+### What's in the AI Report:
+
+1. **Executive Summary**
+   - High-level findings and key recommendations
+   - Quick verdict on rent vs. buy for your scenario
+   - Critical factors influencing the decision
+
+2. **Methodology Overview**
+   - Brief explanation of Swiss mortgage structure
+   - Analysis assumptions and approach
+   - ROI vs. absolute wealth comparison framework
+
+3. **Detailed Scenario Analysis**
+   - In-depth analysis of buying without extra payments
+   - Analysis of buying with accelerated mortgage payback
+   - Renting scenario with investment strategy
+   - Year-by-year wealth trajectory insights
+
+4. **ROI vs. Absolute Wealth Trade-offs**
+   - Capital efficiency analysis
+   - When efficiency matters vs. when absolute wealth matters
+   - Opportunity cost considerations
+
+5. **Wealth Trajectory Analysis**
+   - Key inflection points over the 30-year period
+   - Break-even analysis
+   - Long-term wealth projections
+
+6. **Investor Profile Recommendations**
+   - Recommendations for risk-averse investors
+   - Guidance for growth-focused investors
+   - Advice for flexibility-seeking individuals
+
+7. **Swiss-Specific Considerations**
+   - Mortgage structure implications
+   - Affordability stress testing insights
+   - Amortization requirements impact
+   - Market-specific factors
+
+8. **Actionable Insights**
+   - Concrete next steps based on your analysis
+   - What to consider before making a decision
+   - Alternative scenarios to explore
+
+### Report Format:
+
+- **Professional PDF layout** with styled headings and tables
+- **Complete input parameters table** showing all analysis assumptions
+- **Summary table** comparing all three scenarios side-by-side
+- **Markdown-formatted content** with proper headings, lists, bold, and italic text
+- **Timestamped filename** for version tracking (e.g., `mortgage_analysis_report_20250121_143052.pdf`)
+- **10-15 pages** of comprehensive analysis
+- Generated using **OpenAI GPT-4o** (most powerful model) for nuanced financial insights
+
+### Cost:
+
+- Approximately **CHF 0.05-0.15 per report** (varies based on analysis complexity)
+- Uses OpenAI API (requires account with credits)
+- One-time generation per scenario run
+
+### Example Output:
+
+When you run with `GENERATE_AI_REPORT=true`, you'll see:
+
+```bash
+================================================================================
+GENERATING AI-POWERED REPORT
+================================================================================
+
+📊 Preparing analysis data...
+🤖 Calling OpenAI API to generate report (this may take 10-20 seconds)...
+📄 Creating PDF document...
+
+✅ AI Report generated successfully!
+   📁 Report saved as: mortgage_analysis_report_20250121_143052.pdf
+   📈 Plot saved as: conservative_investment_returns.png
+```
+
+The PDF will be saved in your current directory with all the analysis insights.
+
 ## Assumptions and Limitations
 
 - Rent increases are assumed to track housing market appreciation
@@ -936,9 +1078,17 @@ You can modify the script to:
 
 ## Requirements
 
+**Core Dependencies:**
 - Python >= 3.11
 - numpy >= 1.24.0
 - matplotlib >= 3.7.0
+
+**Optional (for AI Report Generation):**
+- openai >= 1.0.0
+- reportlab >= 4.0.0
+- python-dotenv >= 1.0.0
+- markdown >= 3.5.0
+- OpenAI API key with credits
 
 ## License
 
