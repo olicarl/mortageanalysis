@@ -138,7 +138,7 @@ class SwissMortgageAnalysis:
         
         return required_income, annual_housing_costs, details
     
-    def calculate_buying_scenario(self, with_extra_payments: bool = False) -> Tuple[np.ndarray, np.ndarray, dict]:
+    def calculate_buying_scenario(self, with_extra_payments: bool = False, required_income: float = None) -> Tuple[np.ndarray, np.ndarray, dict]:
         """
         Calculate year-by-year costs and wealth for buying scenario.
         
@@ -147,6 +147,7 @@ class SwissMortgageAnalysis:
         
         Args:
             with_extra_payments: If True, uses surplus income for accelerated payback
+            required_income: Pre-calculated required household income (if None, will calculate)
         
         Returns:
             Tuple of (cumulative_costs, net_wealth, details)
@@ -157,7 +158,8 @@ class SwissMortgageAnalysis:
         # Calculate extra payment amount if enabled
         extra_payment_per_year = 0
         if with_extra_payments and self.inputs.monthly_cost_of_living > 0:
-            required_income, _, _ = self.calculate_required_income()
+            if required_income is None:
+                required_income, _, _ = self.calculate_required_income()
             annual_cost_of_living = self.inputs.monthly_cost_of_living * 12
             
             # Calculate first year housing costs for surplus calculation
@@ -253,7 +255,7 @@ class SwissMortgageAnalysis:
         
         return cumulative_costs, net_wealth, details
     
-    def calculate_renting_scenario(self, buyer_annual_costs: np.ndarray = None) -> Tuple[np.ndarray, np.ndarray, dict]:
+    def calculate_renting_scenario(self, required_income: float = None) -> Tuple[np.ndarray, np.ndarray, dict]:
         """
         Calculate year-by-year costs and wealth for renting scenario.
         
@@ -262,7 +264,7 @@ class SwissMortgageAnalysis:
         as the buying scenario for fair comparison.
         
         Args:
-            buyer_annual_costs: Not used in current implementation (kept for compatibility)
+            required_income: Pre-calculated required household income (if None, will calculate)
         
         Returns:
             Tuple of (cumulative_costs, net_wealth, details)
@@ -281,7 +283,8 @@ class SwissMortgageAnalysis:
         # Calculate annual investment amount from surplus income
         annual_investment_from_surplus = 0
         if self.inputs.monthly_cost_of_living > 0:
-            required_income, _, _ = self.calculate_required_income()
+            if required_income is None:
+                required_income, _, _ = self.calculate_required_income()
             annual_cost_of_living = self.inputs.monthly_cost_of_living * 12
             annual_rent = self.inputs.annual_rent
             
@@ -323,16 +326,25 @@ class SwissMortgageAnalysis:
     
     def plot_comparison(self, output_filename: str = "mortgage_analysis.png"):
         """Generate comprehensive comparison plots and save to file"""
-        # Calculate all scenarios
-        buy_costs, buy_wealth, buy_details = self.calculate_buying_scenario(with_extra_payments=False)
+        # Calculate required income once for all strategies
+        required_income, annual_housing_costs, income_details = self.calculate_required_income()
+        
+        # Calculate all scenarios with the same required income
+        buy_costs, buy_wealth, buy_details = self.calculate_buying_scenario(
+            with_extra_payments=False, 
+            required_income=required_income
+        )
         
         # Check if we should calculate scenario with extra payments
         include_extra_payments = self.inputs.monthly_cost_of_living > 0
         if include_extra_payments:
-            buy_extra_costs, buy_extra_wealth, buy_extra_details = self.calculate_buying_scenario(with_extra_payments=True)
+            buy_extra_costs, buy_extra_wealth, buy_extra_details = self.calculate_buying_scenario(
+                with_extra_payments=True,
+                required_income=required_income
+            )
         
-        # Calculate renting scenario (no longer needs buyer's annual costs)
-        rent_costs, rent_wealth, rent_details = self.calculate_renting_scenario()
+        # Calculate renting scenario with the same required income
+        rent_costs, rent_wealth, rent_details = self.calculate_renting_scenario(required_income=required_income)
         
         years_array = np.arange(1, self.inputs.years + 1)
         
@@ -453,13 +465,16 @@ class SwissMortgageAnalysis:
         if include_extra_payments:
             self._print_summary(buy_costs, buy_wealth, rent_costs, rent_wealth, 
                                buy_details, rent_details,
+                               required_income, annual_housing_costs,
                                buy_extra_costs, buy_extra_wealth, buy_extra_details)
         else:
             self._print_summary(buy_costs, buy_wealth, rent_costs, rent_wealth, 
-                               buy_details, rent_details)
+                               buy_details, rent_details,
+                               required_income, annual_housing_costs)
     
     def _print_summary(self, buy_costs, buy_wealth, rent_costs, rent_wealth, 
                       buy_details, rent_details,
+                      required_income, annual_housing_costs,
                       buy_extra_costs=None, buy_extra_wealth=None, buy_extra_details=None):
         """Print summary statistics"""
         print("\n" + "="*80)
@@ -480,32 +495,76 @@ class SwissMortgageAnalysis:
         print(f"Housing Appreciation Rate: {self.inputs.housing_appreciation_rate:.2f}%")
         print(f"Annual Rent Increase Rate: {self.inputs.annual_rent_increase_rate:.2f}%")
         
-        # Calculate and display required income
-        required_income, housing_costs, income_details = self.calculate_required_income()
+        # Display required income (already calculated once)
+        down_payment, first_mortgage, second_mortgage = self.calculate_mortgage_structure()
+        total_mortgage = first_mortgage + second_mortgage
+        imputed_interest = total_mortgage * (self.inputs.imputed_interest_rate / 100)
+        maintenance = self.inputs.property_value * self.inputs.maintenance_cost_percent
+        amortization_years = min(15, self.inputs.years)
+        amortization = second_mortgage / amortization_years if second_mortgage > 0 else 0
+        
         print(f"\n{'AFFORDABILITY ANALYSIS':-^80}")
         print(f"Imputed Interest Rate (Stress Test): {self.inputs.imputed_interest_rate:.2f}%")
-        print(f"Affordability Ratio: {income_details['affordability_ratio_percent']:.0f}% of gross income")
+        print(f"Affordability Ratio: {self.inputs.affordability_ratio * 100:.0f}% of gross income")
         print(f"\nAnnual Housing Costs (for affordability):")
-        print(f"  Imputed Interest ({self.inputs.imputed_interest_rate:.2f}%): CHF {income_details['imputed_interest']:,.0f}")
-        print(f"  Maintenance (1%): CHF {income_details['maintenance']:,.0f}")
-        print(f"  Amortization: CHF {income_details['amortization']:,.0f}")
-        print(f"  Total: CHF {housing_costs:,.0f}")
+        print(f"  Imputed Interest ({self.inputs.imputed_interest_rate:.2f}%): CHF {imputed_interest:,.0f}")
+        print(f"  Maintenance ({self.inputs.maintenance_cost_percent * 100:.1f}%): CHF {maintenance:,.0f}")
+        print(f"  Amortization: CHF {amortization:,.0f}")
+        print(f"  Total: CHF {annual_housing_costs:,.0f}")
         print(f"\n>>> REQUIRED MINIMUM GROSS HOUSEHOLD INCOME: CHF {required_income:,.0f} <<<")
         print(f"    (Monthly: CHF {required_income/12:,.0f})")
         
         # Display extra payment analysis if applicable
         if buy_extra_details is not None and self.inputs.monthly_cost_of_living > 0:
             annual_cost_of_living = self.inputs.monthly_cost_of_living * 12
-            surplus = required_income - annual_cost_of_living - housing_costs
-            extra_payment = surplus * self.inputs.extra_payment_ratio if surplus > 0 else 0
             
-            print(f"\n{'EXTRA PAYMENT ANALYSIS':-^80}")
+            # Calculate buyer surplus (based on actual housing costs)
+            buyer_surplus = required_income - annual_cost_of_living - annual_housing_costs
+            buyer_extra_payment = buyer_surplus * self.inputs.extra_payment_ratio if buyer_surplus > 0 else 0
+            buyer_remaining_surplus = buyer_surplus - buyer_extra_payment if buyer_surplus > 0 else 0
+            
+            # Calculate renter surplus (based on rent)
+            renter_surplus = required_income - annual_cost_of_living - self.inputs.annual_rent
+            renter_investment = renter_surplus * self.inputs.extra_payment_ratio if renter_surplus > 0 else 0
+            renter_remaining_surplus = renter_surplus - renter_investment if renter_surplus > 0 else 0
+            
+            print(f"\n{'SURPLUS INCOME ANALYSIS':-^80}")
+            print(f"Required Household Income: CHF {required_income:,.0f}/year")
             print(f"Monthly Cost of Living: CHF {self.inputs.monthly_cost_of_living:,.0f}")
             print(f"Annual Cost of Living: CHF {annual_cost_of_living:,.0f}")
-            print(f"Surplus (Income - Living - Housing): CHF {surplus:,.0f}")
-            print(f"Extra Payment Ratio: {self.inputs.extra_payment_ratio:.0%}")
-            print(f"Annual Extra Mortgage Payment: CHF {extra_payment:,.0f}")
-            print(f"Total Extra Payments Over 30 Years: CHF {buy_extra_details['total_extra_payments']:,.0f}")
+            print(f"Extra Payment/Investment Ratio: {self.inputs.extra_payment_ratio:.0%}")
+            
+            print(f"\nBUYER Surplus Allocation:")
+            print(f"  Gross Income:                     CHF {required_income:,.0f}")
+            print(f"  - Cost of Living:                -CHF {annual_cost_of_living:,.0f}")
+            print(f"  - Housing Costs (Year 1):        -CHF {annual_housing_costs:,.0f}")
+            print(f"  {'='*45}")
+            print(f"  = Available Surplus:              CHF {buyer_surplus:,.0f}")
+            print(f"\n  Surplus Allocation:")
+            print(f"    → Extra Mortgage Payments ({self.inputs.extra_payment_ratio:.0%}): CHF {buyer_extra_payment:,.0f}/year")
+            print(f"    → Remaining (discretionary):      CHF {buyer_remaining_surplus:,.0f}/year")
+            print(f"\n  Over 30 Years:")
+            print(f"    Total Extra Payments:             CHF {buy_extra_details['total_extra_payments']:,.0f}")
+            print(f"    Total Remaining Surplus:          CHF {buyer_remaining_surplus * 30:,.0f}")
+            
+            print(f"\nRENTER Surplus Allocation:")
+            print(f"  Gross Income:                     CHF {required_income:,.0f}")
+            print(f"  - Cost of Living:                -CHF {annual_cost_of_living:,.0f}")
+            print(f"  - Annual Rent (Year 1):          -CHF {self.inputs.annual_rent:,.0f}")
+            print(f"  {'='*45}")
+            print(f"  = Available Surplus:              CHF {renter_surplus:,.0f}")
+            print(f"\n  Surplus Allocation:")
+            print(f"    → Investments ({self.inputs.extra_payment_ratio:.0%}):         CHF {renter_investment:,.0f}/year")
+            print(f"    → Remaining (discretionary):      CHF {renter_remaining_surplus:,.0f}/year")
+            print(f"\n  Over 30 Years:")
+            print(f"    Total Invested (from surplus):    CHF {renter_investment * 30:,.0f}")
+            print(f"    Total Remaining Surplus:          CHF {renter_remaining_surplus * 30:,.0f}")
+            
+            # Comparison
+            surplus_difference = renter_surplus - buyer_surplus
+            print(f"\nSURPLUS COMPARISON:")
+            print(f"  Renter has CHF {abs(surplus_difference):,.0f}/year {'MORE' if surplus_difference > 0 else 'LESS'} surplus than buyer")
+            print(f"  Over 30 years: CHF {abs(surplus_difference * 30):,.0f} difference")
         
         print(f"\n{'AFTER 30 YEARS':-^80}")
         print(f"\nBuying Scenario (No Extra Payments):")
@@ -531,7 +590,7 @@ class SwissMortgageAnalysis:
         print(f"  Net Wealth: CHF {rent_wealth[-1]:,.0f}")
         print(f"  Investment Portfolio: CHF {rent_details['investment_portfolio'][-1]:,.0f}")
         if self.inputs.monthly_cost_of_living > 0:
-            required_income, _, _ = self.calculate_required_income()
+            # Use the pre-calculated required_income
             annual_cost_of_living = self.inputs.monthly_cost_of_living * 12
             surplus_renter = required_income - annual_cost_of_living - self.inputs.annual_rent
             annual_investment = surplus_renter * self.inputs.extra_payment_ratio if surplus_renter > 0 else 0
@@ -1187,46 +1246,99 @@ def generate_pdf_report(report_text: str, data: Dict[str, Any], plot_filename: s
     return pdf_filename
 
 
-def run_scenario(scenario_name: str, inputs: MortgageInputs, output_filename: str = None, generate_ai_report_flag: bool = False):
+def main():
     """
-    Run a single scenario analysis
+    Swiss Mortgage vs Rent Analysis
     
-    Args:
-        scenario_name: Name of the scenario
-        inputs: MortgageInputs configuration
-        output_filename: Optional custom filename for plot (default: generated from scenario_name)
-        generate_ai_report_flag: If True, generate AI-powered PDF report (requires OPENAI_API_KEY)
+    Each run analyzes ONE scenario with THREE strategies:
+    1. Buying with minimum (mandatory) amortization
+    2. Buying with maximum amortization (using surplus income)
+    3. Renting and investing (using surplus income)
+    
+    Modify the parameters below to analyze your specific situation.
+    
+    To enable AI-powered PDF report generation:
+        export OPENAI_API_KEY='your-api-key-here'
+        export GENERATE_AI_REPORT=true
     """
-    print(f"\nRunning scenario: {scenario_name}")
+    
+    # Check if AI report generation is enabled
+    generate_report = os.environ.get("GENERATE_AI_REPORT", "false").lower() in ["true", "1", "yes"]
+    
+    print("\n" + "="*80)
+    print("SWISS MORTGAGE VS RENT ANALYSIS")
+    print("="*80)
+    
+    if generate_report:
+        print("🤖 AI Report Generation: ENABLED")
+        if not os.environ.get("OPENAI_API_KEY"):
+            print("⚠️  Warning: OPENAI_API_KEY not set. Report generation will fail.")
+    else:
+        print("📊 AI Report Generation: DISABLED")
+        print("   To enable, set: export GENERATE_AI_REPORT=true")
+    
     print("-" * 80)
     
-    # Generate filename from scenario name if not provided
-    if output_filename is None:
-        output_filename = scenario_name.lower().replace(" ", "_") + ".png"
+    # =============================================================================
+    # CONFIGURE YOUR SCENARIO HERE
+    # =============================================================================
+    # Edit these parameters to match your situation
+    inputs = MortgageInputs(
+        property_value=1_760_000,           # CHF 1.76 million property
+        annual_rent=48_000,                 # CHF 4,000 per month (initial)
+        down_payment_percent=35,            # 35% down payment
+        interest_rate_first_mortgage=1.5,   # 1.5% for first mortgage
+        interest_rate_second_mortgage=2.0,  # 2.0% for second mortgage (typically higher)
+        investment_return_rate=5.0,         # 5% annual return on investments (for renter)
+        housing_appreciation_rate=3.0,      # 3% annual property appreciation
+        annual_rent_increase_rate=1.6,      # 1.6% annual rent increase
+        monthly_cost_of_living=8000,        # CHF 8,000 monthly cost of living for household
+        years=30,                           # 30-year analysis period
+        maintenance_cost_percent=0.005,     # 0.5% annual maintenance cost
+    )
+    # =============================================================================
+    
+    # Output filename for the plot
+    output_filename = "mortgage_analysis.png"
+    
+    # Run the analysis
+    print("\nCalculating all three strategies...")
+    print("  1. Buying with minimum (mandatory) amortization")
+    print("  2. Buying with maximum amortization (using surplus income)")
+    print("  3. Renting and investing (using surplus income)")
+    print()
     
     analysis = SwissMortgageAnalysis(inputs)
     analysis.plot_comparison(output_filename)
     
     # Generate AI report if requested
-    if generate_ai_report_flag:
+    if generate_report:
         print("\n" + "="*80)
         print("GENERATING AI-POWERED REPORT")
         print("="*80)
         
         try:
-            # Calculate all the data needed for the report
+            # Calculate required income once for all strategies
             required_income, annual_housing_costs, _ = analysis.calculate_required_income()
             
-            # Get buying scenario (no extra payments)
-            buy_costs, buy_wealth, buy_details = analysis.calculate_buying_scenario(with_extra_payments=False)
+            # Get buying scenario (no extra payments) with pre-calculated required income
+            buy_costs, buy_wealth, buy_details = analysis.calculate_buying_scenario(
+                with_extra_payments=False,
+                required_income=required_income
+            )
             
-            # Get renting scenario
-            rent_costs, rent_wealth, rent_details = analysis.calculate_renting_scenario()
+            # Get renting scenario with pre-calculated required income
+            rent_costs, rent_wealth, rent_details = analysis.calculate_renting_scenario(
+                required_income=required_income
+            )
             
             # Get buying scenario (with extra payments) if applicable
             buy_extra_costs, buy_extra_wealth, buy_extra_details = None, None, None
             if inputs.monthly_cost_of_living > 0:
-                buy_extra_costs, buy_extra_wealth, buy_extra_details = analysis.calculate_buying_scenario(with_extra_payments=True)
+                buy_extra_costs, buy_extra_wealth, buy_extra_details = analysis.calculate_buying_scenario(
+                    with_extra_payments=True,
+                    required_income=required_income
+                )
             
             # Prepare data for OpenAI
             print("\n📊 Preparing analysis data...")
@@ -1269,61 +1381,10 @@ def run_scenario(scenario_name: str, inputs: MortgageInputs, output_filename: st
             import traceback
             traceback.print_exc()
             print("\n   The analysis and plots were still generated successfully.")
-
-
-def main():
-    """
-    Main function demonstrating various scenarios for Swiss mortgage analysis.
-    
-    Modify the parameters below to run different scenarios.
-    
-    To enable AI-powered PDF report generation, set OPENAI_API_KEY environment variable:
-        export OPENAI_API_KEY='your-api-key-here'
-    
-    Or set GENERATE_AI_REPORT=true to enable report generation:
-        export GENERATE_AI_REPORT=true
-    """
-    
-    # Check if AI report generation is enabled
-    generate_report = os.environ.get("GENERATE_AI_REPORT", "false").lower() in ["true", "1", "yes"]
-    
-    if generate_report:
-        print("\n🤖 AI Report Generation: ENABLED")
-        if not os.environ.get("OPENAI_API_KEY"):
-            print("⚠️  Warning: OPENAI_API_KEY not set. Report generation will fail.")
-    else:
-        print("\n📊 AI Report Generation: DISABLED")
-        print("   To enable, set: export GENERATE_AI_REPORT=true")
-    
-    # Scenario 1: Conservative Investment Returns (with extra payments)
-    scenario_1 = MortgageInputs(
-        property_value=1_760_000,  # CHF 1.76 million property
-        annual_rent=48_000,  # CHF 3,500 per month
-        down_payment_percent=35,  # 35% down payment
-        interest_rate_first_mortgage=1.5,  # 1.5% for first mortgage
-        interest_rate_second_mortgage=2.0,  # 2.0% for second mortgage (typically higher)
-        investment_return_rate=5.0,  # 5% annual return on investments (for renter)
-        housing_appreciation_rate=3.0,  # 3% annual property appreciation
-        annual_rent_increase_rate=1.6,  # 1.6% annual rent increase
-        monthly_cost_of_living=8000,  # CHF 8,000 monthly cost of living for family of 4
-    )
-    
-    
-    # Run scenarios (comment out scenarios you don't want to run)
-    print("\n" + "="*80)
-    print("SWISS MORTGAGE VS RENT ANALYSIS")
-    print("="*80)
-    
-    # Run Scenario 1
-    run_scenario("Conservative Investment Returns", scenario_1, generate_ai_report_flag=generate_report)
-    
-    # Uncomment to run additional scenarios:
-    # run_scenario("Optimistic Market Conditions", scenario_2, generate_ai_report_flag=generate_report)
-    # run_scenario("Higher Interest Rate Environment", scenario_3, generate_ai_report_flag=generate_report)
     
     print("\n✓ Analysis complete!")
-    print("\nTo run different scenarios, modify the parameters in main() function")
-    print("or create your own MortgageInputs configuration.\n")
+    print(f"✓ Plot saved as: {output_filename}")
+    print("\nTo analyze a different scenario, modify the parameters in the main() function.\n")
 
 
 if __name__ == "__main__":
